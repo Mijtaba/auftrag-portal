@@ -91,3 +91,20 @@ Das Formular ist unter [http://localhost:3001/auftrag](http://localhost:3001/auf
 erreichbar. Es legt bei Bedarf Kundenkonto und Kundenprofil an, erstellt den
 Auftrag und die Nextcloud-Struktur, speichert Uploads und Timeline-Einträge und
 versendet eine Bestätigungs-E-Mail.
+
+## WordPress-Formular verbinden
+
+Für das Formidable-Formular unter `https://2mtdesign.de/auftrag-bestellung/`
+steht folgender Webhook bereit:
+
+```text
+POST /api/webhooks/formidable/order
+Authorization: Bearer <FORMIDABLE_WEBHOOK_SECRET>
+Content-Type: application/json
+```
+
+Der JSON-Body muss die Formidable-Felder unter `item_meta` enthalten. Bei der
+ersten Bestellung werden Kundenprofil und Login-Konto automatisch erstellt.
+Der Kunde erhält eine E-Mail mit einem temporären Passwort und muss dieses beim
+ersten Login ändern. Bei weiteren Bestellungen wird das vorhandene Konto anhand
+der E-Mail-Adresse verwendet.

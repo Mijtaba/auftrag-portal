@@ -26,13 +26,13 @@ export function PortalShell({
             <Package className="size-4" /> Aufträge
           </Link>
           {admin && user.role === "ADMIN" && (
-            <span className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-black/30">
+            <Link href="/admin/customers" className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-black/55 hover:bg-sage/50 hover:text-forest">
               <Users className="size-4" /> Kunden
-            </span>
+            </Link>
           )}
-          <span className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-black/30">
+          <Link href={`${root}/settings`} className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-black/55 hover:bg-sage/50 hover:text-forest">
             <Settings className="size-4" /> Einstellungen
-          </span>
+          </Link>
         </nav>
         <div className="mt-auto rounded-2xl bg-sage/60 p-4">
           <p className="text-sm font-bold">{user.name}</p>

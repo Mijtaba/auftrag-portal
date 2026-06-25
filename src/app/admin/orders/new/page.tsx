@@ -1,9 +1,16 @@
 import { createOrderAction } from "@/app/actions/orders";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { UserPlus } from "lucide-react";
+import Link from "next/link";
 
-export default async function NewOrderPage() {
+export default async function NewOrderPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ customerId?: string }>;
+}) {
   await requireUser("ADMIN");
+  const selectedCustomerId = (await searchParams).customerId ?? "";
   const customers = await db.customer.findMany({
     include: { user: { select: { email: true } } },
     orderBy: { companyName: "asc" },
@@ -16,9 +23,23 @@ export default async function NewOrderPage() {
         Auftrag anlegen
       </h1>
       <form action={createOrderAction} className="card mt-8 space-y-6 p-7 sm:p-10">
-        <label className="block">
-          <span className="mb-2 block text-sm font-bold">Kunde</span>
-          <select name="customerId" className="input" required>
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-4">
+            <span className="text-sm font-bold">Kunde</span>
+            <Link
+              href="/admin/customers/new?returnToOrder=true"
+              className="inline-flex items-center gap-2 text-xs font-bold text-orange hover:text-forest"
+            >
+              <UserPlus className="size-3.5" />
+              Neuen Kunden anlegen
+            </Link>
+          </div>
+          <select
+            name="customerId"
+            className="input"
+            required
+            defaultValue={selectedCustomerId}
+          >
             <option value="">Kunde auswählen</option>
             {customers.map((customer) => (
               <option key={customer.id} value={customer.id}>
@@ -26,7 +47,12 @@ export default async function NewOrderPage() {
               </option>
             ))}
           </select>
-        </label>
+          {!customers.length && (
+            <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Bitte legen Sie zuerst einen Kunden an.
+            </p>
+          )}
+        </div>
         <label className="block">
           <span className="mb-2 block text-sm font-bold">Auftragstitel</span>
           <input
