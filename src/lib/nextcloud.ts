@@ -7,6 +7,7 @@ import {
   type ResponseDataDetailed,
   type WebDAVClientError,
 } from "webdav";
+import { getNextcloudSettings } from "@/lib/integration-settings";
 
 type NextcloudConfig = {
   baseUrl: string;
@@ -52,11 +53,12 @@ export class NextcloudError extends Error {
   }
 }
 
-function getConfig(): NextcloudConfig {
-  const baseUrl = process.env.NEXTCLOUD_BASE_URL?.trim().replace(/\/+$/, "");
-  const username = process.env.NEXTCLOUD_USERNAME?.trim();
-  const password = process.env.NEXTCLOUD_PASSWORD;
-  const configuredRoot = process.env.NEXTCLOUD_ROOT_FOLDER?.trim();
+async function getConfig(): Promise<NextcloudConfig> {
+  const settings = await getNextcloudSettings();
+  const baseUrl = settings.baseUrl?.trim().replace(/\/+$/, "");
+  const username = settings.username?.trim();
+  const password = settings.password;
+  const configuredRoot = settings.rootFolder?.trim();
 
   const missing = [
     !baseUrl && "NEXTCLOUD_BASE_URL",
@@ -83,8 +85,8 @@ function getConfig(): NextcloudConfig {
   };
 }
 
-function getClient() {
-  const config = getConfig();
+async function getClient() {
+  const config = await getConfig();
   return {
     config,
     client: createClient(config.webdavUrl, {
@@ -142,7 +144,7 @@ function wrapError(operation: string, error: unknown): never {
 }
 
 async function ensureRootFolder() {
-  const { client, config } = getClient();
+  const { client, config } = await getClient();
   try {
     await client.createDirectory(config.rootFolder, { recursive: true });
     return { client, config };
@@ -223,12 +225,17 @@ export async function uploadFileToOrder(
   file: File,
   targetFolder: (typeof ORDER_SUBFOLDERS)[number] = "03_Uploads",
   remoteFileName?: string,
+  customerName?: string,
 ) {
   if (!(file instanceof File) || file.size === 0) {
     throw new NextcloudError("A non-empty file is required.", "upload-file");
   }
 
-  const resolved = await resolveOrderFolder(orderNumber);
+  let resolved = await resolveOrderFolder(orderNumber);
+  if (!resolved.exists && customerName) {
+    await createOrderFolder(orderNumber, customerName);
+    resolved = await resolveOrderFolder(orderNumber);
+  }
   const safeFileName = safeSegment(remoteFileName ?? file.name, "file name");
   const orderFolder = resolved.orderFolder;
   const uploadFolder = path.posix.join(orderFolder, targetFolder);
@@ -278,7 +285,7 @@ export async function listOrderFiles(orderNumber: string) {
 }
 
 export async function createShareLink(filePath: string) {
-  const config = getConfig();
+  const config = await getConfig();
   const normalizedPath = normalizeAbsolutePath(filePath);
 
   if (
@@ -339,7 +346,7 @@ export async function createShareLink(filePath: string) {
 }
 
 export async function deleteFile(filePath: string) {
-  const { client, config } = getClient();
+  const { client, config } = await getClient();
   const normalizedPath = normalizeAbsolutePath(filePath);
 
   if (
@@ -360,6 +367,60 @@ export async function deleteFile(filePath: string) {
     await client.deleteFile(normalizedPath);
   } catch (error) {
     wrapError("delete-file", error);
+  }
+}
+
+export async function downloadFile(filePath: string) {
+  const { client, config } = await getClient();
+  const normalizedPath = normalizeAbsolutePath(filePath);
+
+  if (
+    normalizedPath === config.rootFolder ||
+    !normalizedPath.startsWith(`${config.rootFolder}/`)
+  ) {
+    throw new NextcloudError(
+      "Downloading is restricted to files inside the configured root folder.",
+      "download-file",
+    );
+  }
+
+  try {
+    const stat = unwrapStat(await client.stat(normalizedPath));
+    if (stat.type !== "file") {
+      throw new NextcloudError(
+        "The requested path is not a file.",
+        "download-file",
+      );
+    }
+    const contents = await client.getFileContents(normalizedPath, {
+      format: "binary",
+    });
+    const rawContents =
+      typeof contents === "object" && contents !== null && "data" in contents
+        ? contents.data
+        : contents;
+    const buffer =
+      typeof rawContents === "string"
+        ? Buffer.from(rawContents)
+        : rawContents instanceof ArrayBuffer
+          ? Buffer.from(new Uint8Array(rawContents))
+          : Buffer.from(rawContents as Uint8Array);
+    return {
+      contents: buffer,
+      file: mapFile(stat),
+    };
+  } catch (error) {
+    wrapError("download-file", error);
+  }
+}
+
+export async function testNextcloudConnection() {
+  const { client, config } = await ensureRootFolder();
+  try {
+    await client.getDirectoryContents(config.rootFolder);
+    return true;
+  } catch (error) {
+    wrapError("test-connection", error);
   }
 }
 

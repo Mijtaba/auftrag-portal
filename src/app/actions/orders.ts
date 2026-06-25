@@ -142,6 +142,7 @@ export async function addDocumentAction(formData: FormData) {
   const file = formData.get("file");
   const order = await db.order.findUniqueOrThrow({
     where: { id: parsed.orderId },
+    include: { customer: true },
   });
 
   let fileName = parsed.name;
@@ -153,7 +154,19 @@ export async function addDocumentAction(formData: FormData) {
     if (file.type !== "application/pdf") {
       throw new Error("Only PDF files are allowed.");
     }
-    const uploaded = await uploadFileToOrder(order.orderNumber, file);
+    const uploaded = await uploadFileToOrder(
+      order.orderNumber,
+      file,
+      "03_Uploads",
+      undefined,
+      order.customer.companyName,
+    );
+    if (order.nextcloudPath !== uploaded.orderFolder) {
+      await db.order.update({
+        where: { id: order.id },
+        data: { nextcloudPath: uploaded.orderFolder },
+      });
+    }
     fileName = file.name;
     fileType = file.type;
     nextcloudPath = uploaded.path;
@@ -305,6 +318,7 @@ async function persistUploadedFile(
     | "07_Rechnung"
     | "08_Versand",
   remoteFileName?: string,
+  customerName?: string,
 ) {
   if (file.size > 15 * 1024 * 1024) {
     throw new Error("Die Datei darf maximal 15 MB groß sein.");
@@ -315,7 +329,12 @@ async function persistUploadedFile(
     file,
     folder,
     remoteFileName,
+    customerName,
   );
+  await db.order.update({
+    where: { id: orderId },
+    data: { nextcloudPath: uploaded.orderFolder },
+  });
   const shareLink = await createShareLink(uploaded.path).catch(() => null);
   const latestVersion = await db.orderFile.aggregate({
     where: { orderId, fileName: file.name },
@@ -346,7 +365,10 @@ export async function uploadDesignPdfAction(formData: FormData) {
     throw new Error("Designentwürfe müssen als PDF hochgeladen werden.");
   }
 
-  const order = await db.order.findUniqueOrThrow({ where: { id: orderId } });
+  const order = await db.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { customer: true },
+  });
   const designCount = await db.orderFile.count({
     where: {
       orderId,
@@ -362,6 +384,7 @@ export async function uploadDesignPdfAction(formData: FormData) {
     file,
     "04_Design",
     fileName,
+    order.customer.companyName,
   );
 
   const shareLink =
@@ -416,6 +439,8 @@ export async function uploadAdminOrderFileAction(formData: FormData) {
     order.orderNumber,
     file,
     parsed.folder ?? "03_Uploads",
+    undefined,
+    order.customer.companyName,
   );
   await db.orderTimeline.create({
     data: {
@@ -485,37 +510,57 @@ export async function assignEmployeeAction(formData: FormData) {
   revalidatePath("/admin/orders");
 }
 
-export async function uploadCustomerOrderFileAction(formData: FormData) {
-  const customer = await requireUser("CUSTOMER");
-  const parsed = uploadSchema.parse(Object.fromEntries(formData));
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) {
-    throw new Error("Bitte wählen Sie eine Datei aus.");
-  }
-  const order = await requireCustomerOrder(parsed.orderId, customer.id);
-  await persistUploadedFile(
-    order.id,
-    customer.id,
-    order.orderNumber,
-    file,
-    "03_Uploads",
-  );
-  await db.orderTimeline.create({
-    data: {
+export type CustomerUploadState = { error?: string; success?: string };
+
+export async function uploadCustomerOrderFileAction(
+  _state: CustomerUploadState,
+  formData: FormData,
+): Promise<CustomerUploadState> {
+  try {
+    const customer = await requireUser("CUSTOMER");
+    const parsed = uploadSchema.parse(Object.fromEntries(formData));
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      return { error: "Bitte wählen Sie eine Datei aus." };
+    }
+    const order = await requireCustomerOrder(parsed.orderId, customer.id);
+    await persistUploadedFile(
+      order.id,
+      customer.id,
+      order.orderNumber,
+      file,
+      "03_Uploads",
+      undefined,
+      order.customer.companyName,
+    );
+    const message = `Der Kunde hat die Datei „${file.name}“ hochgeladen.`;
+    await db.orderTimeline.create({
+      data: {
+        orderId: order.id,
+        createdById: customer.id,
+        type: TimelineType.FILE_UPLOADED,
+        message,
+      },
+    });
+    await notifyTimelineEvent({
       orderId: order.id,
-      createdById: customer.id,
+      actorId: customer.id,
       type: TimelineType.FILE_UPLOADED,
-      message: `Der Kunde hat die Datei „${file.name}“ hochgeladen.`,
-    },
-  });
-  await notifyTimelineEvent({
-    orderId: order.id,
-    actorId: customer.id,
-    type: TimelineType.FILE_UPLOADED,
-    message: `Der Kunde hat die Datei „${file.name}“ hochgeladen.`,
-  });
-  revalidatePath(`/admin/orders/${order.id}`);
-  revalidatePath(`/portal/orders/${order.id}`);
+      message,
+    });
+    revalidatePath(`/admin/orders/${order.id}`);
+    revalidatePath(`/portal/orders/${order.id}`);
+    return { success: `„${file.name}“ wurde erfolgreich hochgeladen.` };
+  } catch (error) {
+    console.error("Customer file upload failed", error);
+    const message =
+      error instanceof Error ? error.message : "Unbekannter Uploadfehler.";
+    return {
+      error: message.includes("Missing Nextcloud configuration")
+        ? "Nextcloud ist noch nicht vollständig konfiguriert."
+        : `Upload fehlgeschlagen: ${message}`,
+    };
+  }
 }
 
 async function getCustomerIp() {

@@ -3,7 +3,6 @@ import {
   Building2,
   CalendarDays,
   Cloud,
-  Download,
   FileText,
   Hash,
   Mail,
@@ -13,6 +12,7 @@ import {
   StickyNote,
   Truck,
   UserRound,
+  ExternalLink,
 } from "lucide-react";
 import type { OrderFile as NextcloudFile } from "@/lib/nextcloud";
 import {
@@ -66,6 +66,10 @@ export function AdminOrderDetail({
     .filter((file) => file.nextcloudPath.includes("/04_Design/"))
     .sort((a, b) => b.version - a.version || b.createdAt.getTime() - a.createdAt.getTime())[0];
   const latestDecision = order.designDecisions[0];
+  const fileUrl = (filePath: string, download = false) =>
+    `/api/orders/${order.id}/files?path=${encodeURIComponent(filePath)}${
+      download ? "&download=1" : ""
+    }`;
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -141,9 +145,12 @@ export function AdminOrderDetail({
             </h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {order.files.map((file) => (
-                <div
+                <a
                   key={file.id}
-                  className="flex items-center gap-3 rounded-2xl border border-black/5 p-4"
+                  href={fileUrl(file.nextcloudPath)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-3 rounded-2xl border border-black/5 p-4 transition hover:border-forest/20 hover:bg-cream"
                 >
                   <span className="grid size-10 place-items-center rounded-xl bg-orange/10 text-orange">
                     <FileText className="size-5" />
@@ -152,18 +159,8 @@ export function AdminOrderDetail({
                     <span className="block truncate text-sm font-bold">{file.fileName}</span>
                     <span className="text-xs text-black/35">Version {file.version}</span>
                   </span>
-                  {file.shareLink && (
-                    <a
-                      href={file.shareLink}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`${file.fileName} herunterladen`}
-                      className="grid size-8 place-items-center rounded-full hover:bg-cream"
-                    >
-                      <Download className="size-4" />
-                    </a>
-                  )}
-                </div>
+                  <ExternalLink className="size-4 shrink-0 text-black/35" />
+                </a>
               ))}
               {!order.files.length && <Empty text="Keine Dateien in der Datenbank." />}
             </div>
@@ -178,18 +175,22 @@ export function AdminOrderDetail({
             ) : (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {nextcloudFiles.map((file) => (
-                  <div
+                  <a
                     key={file.path}
-                    className="flex items-center gap-3 rounded-2xl border border-black/5 p-4"
+                    href={fileUrl(file.path)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-3 rounded-2xl border border-black/5 p-4 transition hover:border-forest/20 hover:bg-cream"
                   >
                     <span className="grid size-10 place-items-center rounded-xl bg-sage text-forest">
                       <Cloud className="size-5" />
                     </span>
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold">{file.name}</span>
                       <span className="block truncate text-xs text-black/35">{file.path}</span>
                     </span>
-                  </div>
+                    <ExternalLink className="size-4 shrink-0 text-black/35" />
+                  </a>
                 ))}
                 {!nextcloudFiles.length && <Empty text="Keine Nextcloud-Dateien gefunden." />}
               </div>
@@ -297,7 +298,14 @@ export function AdminOrderDetail({
             <CustomerOrderTools
               orderId={order.id}
               status={order.status}
-              designFile={latestDesign}
+              designFile={
+                latestDesign
+                  ? {
+                      ...latestDesign,
+                      shareLink: fileUrl(latestDesign.nextcloudPath),
+                    }
+                  : undefined
+              }
             />
           )}
         </div>

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { TimelineType } from "@prisma/client";
 import nodemailer from "nodemailer";
+import { getSmtpSettings } from "@/lib/integration-settings";
 
 export type TimelineEmailContext = {
   type: TimelineType;
@@ -72,19 +73,20 @@ const templates: Record<TimelineType, EmailTemplate> = {
   },
 };
 
-function smtpConfig() {
-  const host = process.env.SMTP_HOST?.trim();
-  const port = Number(process.env.SMTP_PORT);
-  const user = process.env.SMTP_USER?.trim();
-  const password = process.env.SMTP_PASSWORD;
-  const from = process.env.SMTP_FROM?.trim();
+async function smtpConfig() {
+  const settings = await getSmtpSettings();
+  const host = settings.host?.trim();
+  const port = Number(settings.port);
+  const user = settings.user?.trim();
+  const password = settings.password;
+  const from = settings.from?.trim();
 
   if (!host || !port || !user || !password || !from) return null;
   return { host, port, user, password, from };
 }
 
-function transporter() {
-  const config = smtpConfig();
+async function transporter() {
+  const config = await smtpConfig();
   if (!config) return null;
   return {
     from: config.from,
@@ -101,7 +103,7 @@ function transporter() {
 }
 
 export async function sendTimelineEventEmail(context: TimelineEmailContext) {
-  const smtp = transporter();
+  const smtp = await transporter();
   if (!smtp || !context.recipients.length) {
     console.info("Timeline email skipped.", {
       type: context.type,
@@ -162,7 +164,7 @@ export async function sendCustomerOrderConfirmation(input: {
   quantity: number;
   temporaryPassword?: string;
 }) {
-  const smtp = transporter();
+  const smtp = await transporter();
   if (!smtp) return { skipped: true };
 
   await smtp.client.sendMail({
@@ -181,4 +183,13 @@ export async function sendCustomerOrderConfirmation(input: {
     ].join("\n"),
   });
   return { skipped: false };
+}
+
+export async function testSmtpConnection() {
+  const smtp = await transporter();
+  if (!smtp) {
+    throw new Error("SMTP ist nicht vollständig konfiguriert.");
+  }
+  await smtp.client.verify();
+  return true;
 }

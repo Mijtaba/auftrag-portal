@@ -4,8 +4,8 @@ import {
   approveDesignAction,
   requestDesignChangesAction,
   sendOrderMessageAction,
-  uploadCustomerOrderFileAction,
 } from "@/app/actions/orders";
+import { CustomerFileUploadForm } from "@/components/customer-file-upload-form";
 
 type DesignFile = {
   id: string;
@@ -97,16 +97,7 @@ export function CustomerOrderTools({
         <h2 className="font-[var(--font-manrope)] text-xl font-extrabold">
           Datei hochladen
         </h2>
-        <form action={uploadCustomerOrderFileAction} className="mt-5 space-y-4">
-          <input type="hidden" name="orderId" value={orderId} />
-          <input
-            name="file"
-            type="file"
-            className="input file:mr-3 file:border-0 file:bg-transparent file:text-sm file:font-bold"
-            required
-          />
-          <button className="btn-secondary w-full">Datei hochladen</button>
-        </form>
+        <CustomerFileUploadForm orderId={orderId} />
       </section>
 
       <section className="card p-6">

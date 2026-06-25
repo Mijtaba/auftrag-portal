@@ -204,3 +204,17 @@ model DesignDecision {
   @@index([designFileId])
   @@index([userId])
 }
+
+model AppSettings {
+  id                         String   @id @default("default")
+  nextcloudBaseUrl           String?
+  nextcloudUsername          String?
+  nextcloudPasswordEncrypted String?  @db.Text
+  nextcloudRootFolder        String?
+  smtpHost                   String?
+  smtpPort                   Int?
+  smtpUser                   String?
+  smtpPasswordEncrypted      String?  @db.Text
+  smtpFrom                   String?
+  updatedAt                  DateTime @updatedAt
+}
