@@ -59,6 +59,14 @@ export default async function LoginPage({
               {area === "admin" ? "Zum Kunden-Login" : "Als Administrator anmelden"}
               <ArrowUpRight className="size-4 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </Link>
+            {area === "admin" && (
+              <Link
+                href="/setup"
+                className="mt-4 block text-sm font-semibold text-orange hover:text-forest"
+              >
+                Noch kein Administrator? Ersteinrichtung starten
+              </Link>
+            )}
           </div>
         </div>
       </section>
