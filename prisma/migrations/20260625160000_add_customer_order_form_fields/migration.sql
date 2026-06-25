@@ -1,0 +1,10 @@
+ALTER TABLE "User"
+ADD COLUMN "mustChangePassword" BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE "Order"
+ALTER COLUMN "totalPrice" DROP NOT NULL,
+ADD COLUMN "productType" TEXT,
+ADD COLUMN "quantity" INTEGER,
+ADD COLUMN "deadline" TIMESTAMP(3),
+ADD COLUMN "termsAcceptedAt" TIMESTAMP(3),
+ADD COLUMN "signatureData" TEXT;
